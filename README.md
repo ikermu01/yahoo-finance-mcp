@@ -1,4 +1,4 @@
-# mi-yahoo-finance
+# yahoo-finance-mcp
 
 Servidor **MCP** (Model Context Protocol) mínimo que permite a Claude u otro cliente MCP consultar cotizaciones, estados financieros y estimaciones de analistas de **Yahoo Finance** mediante [yfinance](https://github.com/ranaroussi/yfinance).
 
@@ -25,15 +25,15 @@ Ejemplo de pregunta: *"¿Está cara Apple frente a Microsoft? Compara su PER, m�
 Requisitos: Python 3.10+ y [uv](https://docs.astral.sh/uv/).
 
 ```bash
-git clone https://github.com/ikermu01/mi-yahoo-finance.git
-cd mi-yahoo-finance
+git clone https://github.com/ikermu01/yahoo-finance-mcp.git
+cd yahoo-finance-mcp
 uv sync
 ```
 
 ## Conectarlo a Claude Code
 
 ```bash
-claude mcp add mi-yahoo-finance -s user -- uv --directory /ruta/a/mi-yahoo-finance run server.py
+claude mcp add mi-yahoo-finance -s user -- uv --directory /ruta/a/yahoo-finance-mcp run server.py
 ```
 
 En otros clientes MCP (p. ej. Claude Desktop), añade esto a su configuración:
@@ -43,7 +43,7 @@ En otros clientes MCP (p. ej. Claude Desktop), añade esto a su configuración:
   "mcpServers": {
     "mi-yahoo-finance": {
       "command": "uv",
-      "args": ["--directory", "/ruta/a/mi-yahoo-finance", "run", "server.py"]
+      "args": ["--directory", "/ruta/a/yahoo-finance-mcp", "run", "server.py"]
     }
   }
 }
