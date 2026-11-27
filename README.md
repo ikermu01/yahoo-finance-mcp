@@ -30,18 +30,50 @@ cd yahoo-finance-mcp
 uv sync
 ```
 
-## Conectarlo a Claude Code
+## Conectarlo a tu cliente
+
+Sustituye `/ruta/a/yahoo-finance-mcp` por la ruta donde lo clonaste. En Windows usa `/` en las rutas (p. ej. `C:/Users/tu-usuario/yahoo-finance-mcp`).
+
+### Claude Code
 
 ```bash
-claude mcp add mi-yahoo-finance -s user -- uv --directory /ruta/a/yahoo-finance-mcp run server.py
+claude mcp add yahoo-finance -s user -- uv --directory /ruta/a/yahoo-finance-mcp run server.py
 ```
 
-En otros clientes MCP (p. ej. Claude Desktop), añade esto a su configuración:
+### Antigravity (`agy`)
+
+```bash
+agy mcp add yahoo-finance -- uv --directory /ruta/a/yahoo-finance-mcp run server.py
+agy mcp list    # comprueba que aparece como "enabled"
+```
+
+Se guarda en `~/.gemini/config/mcp_config.json`. Para quitarlo: `agy mcp remove yahoo-finance`.
+
+### OpenCode
+
+Añade esto a `opencode.json` en la raíz de tu proyecto, o a `~/.config/opencode/opencode.jsonc` para tenerlo en todos:
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "yahoo-finance": {
+      "type": "local",
+      "command": ["uv", "--directory", "/ruta/a/yahoo-finance-mcp", "run", "server.py"],
+      "enabled": true
+    }
+  }
+}
+```
+
+Comprueba con `opencode mcp list` que sale como `connected`. Probado con OpenCode 1.15. En OpenCode V2 la documentación oficial coloca los servidores dentro de `mcp.servers`.
+
+### Otros clientes (p. ej. Claude Desktop)
 
 ```json
 {
   "mcpServers": {
-    "mi-yahoo-finance": {
+    "yahoo-finance": {
       "command": "uv",
       "args": ["--directory", "/ruta/a/yahoo-finance-mcp", "run", "server.py"]
     }
@@ -49,7 +81,7 @@ En otros clientes MCP (p. ej. Claude Desktop), añade esto a su configuración:
 }
 ```
 
-Para probar las tools sin Claude:
+## Probarlo
 
 ```bash
 npx @modelcontextprotocol/inspector uv --directory . run server.py
