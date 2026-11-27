@@ -1,4 +1,4 @@
-"""Mi MCP de Yahoo Finance: ejemplo mínimo con FastMCP + yfinance."""
+"""Yahoo Finance MCP server: a minimal example with FastMCP + yfinance."""
 import json
 import time
 from typing import Annotated, Literal
@@ -7,15 +7,15 @@ import yfinance as yf
 from mcp.server.fastmcp import FastMCP
 from pydantic import Field
 
-# 1) Crear el servidor. El nombre es lo que verá el cliente.
+# 1) Create the server. The name is what the client will see.
 mcp = FastMCP("mi-yahoo-finance")
 
 TICKER_DESC = (
-    "Símbolo de Yahoo Finance. EE. UU. sin sufijo (AAPL, MNST); otros mercados con sufijo: "
-    "SAN.MC (Madrid), BMW.DE (Fráncfort), AIR.PA (París), VOD.L (Londres)"
+    "Yahoo Finance symbol. US without suffix (AAPL, MNST); other markets with a suffix: "
+    "SAN.MC (Madrid), BMW.DE (Frankfurt), AIR.PA (Paris), VOD.L (London)"
 )
 
-# 2) Utilidades: normalizar ticker y caché sencilla de 30 s.
+# 2) Helpers: normalize the ticker and a simple 30 s cache.
 _cache: dict[str, tuple[float, str]] = {}
 TTL = 30
 
@@ -23,7 +23,7 @@ TTL = 30
 def normalize(ticker: str) -> str:
     t = ticker.strip().upper()
     if not t or len(t) > 15:
-        raise ValueError("Ticker inválido")
+        raise ValueError("Invalid ticker")
     return t.replace(".", "-") if t.count(".") == 1 and len(t.split(".")[1]) == 1 else t
 
 
@@ -37,28 +37,28 @@ def cached(key: str, fn) -> str:
 
 
 def err(msg: str) -> str:
-    # Los errores se devuelven como texto: el modelo los lee y puede reaccionar.
+    # Errors are returned as text: the model reads them and can react.
     return json.dumps({"error": msg})
 
 
-# 3) Tools: cada función con tipos + docstring = una tool para el modelo.
+# 3) Tools: each function with types + docstring = one tool for the model.
 @mcp.tool()
 def get_price(
     ticker: Annotated[str, Field(description=TICKER_DESC)],
 ) -> str:
-    """Precio de cotización actual de una acción, ETF o índice, con su moneda y la
-    variación porcentual frente al cierre anterior. Úsala para preguntas rápidas de
-    "cuánto vale X ahora"; para series de precios usa get_history.
-    Devuelve JSON: {"ticker", "price", "currency", "change_pct"} (change_pct en %,
-    p.ej. 0.63 = +0,63 %). Los datos pueden tener retraso respecto al mercado. La variación
-    se calcula contra el cierre regular anterior (igual que la web de Yahoo)."""
+    """Current quote of a stock, ETF or index, with its currency and the
+    percentage change versus the previous close. Use it for quick "how much is X
+    worth right now" questions; for price series use get_history.
+    Returns JSON: {"ticker", "price", "currency", "change_pct"} (change_pct in %,
+    e.g. 0.63 = +0.63 %). Data may be delayed relative to the market. The change
+    is computed against the previous regular close (same as Yahoo's website)."""
     try:
         t = normalize(ticker)
 
         def fetch():
             fi = yf.Ticker(t).fast_info
-            # OJO: fi["previous_close"] sale de un histórico ajustado por dividendos y no
-            # coincide con el cierre real; regular_market_previous_close es el que muestra Yahoo.
+            # NOTE: fi["previous_close"] comes from a dividend-adjusted history and doesn't
+            # match the real close; regular_market_previous_close is the one Yahoo shows.
             last = fi["last_price"]
             prev = fi["regular_market_previous_close"] or fi["previous_close"]
             return json.dumps({
@@ -78,24 +78,24 @@ def get_history(
     ticker: Annotated[str, Field(description=TICKER_DESC)],
     period: Annotated[
         Literal["5d", "1mo", "3mo", "6mo", "1y", "5y", "max"],
-        Field(description="Ventana de tiempo hacia atrás desde hoy (5d = 5 días, 1mo = 1 mes, "
-                          "1y = 1 año, max = todo el histórico)"),
+        Field(description="Time window back from today (5d = 5 days, 1mo = 1 month, "
+                          "1y = 1 year, max = full history)"),
     ] = "1mo",
     interval: Annotated[
         Literal["1d", "1wk", "1mo"],
-        Field(description="Tamaño de cada vela: 1d = diaria, 1wk = semanal, 1mo = mensual"),
+        Field(description="Size of each candle: 1d = daily, 1wk = weekly, 1mo = monthly"),
     ] = "1d",
 ) -> str:
-    """Histórico de precios OHLCV (apertura, máximo, mínimo, cierre y volumen) de una acción.
-    Úsala para ver evolución, rentabilidad en un periodo o máximos/mínimos; para el precio de
-    ahora usa get_price. Ajusta period e interval entre sí (p.ej. period="1y", interval="1wk").
-    Devuelve JSON {"AAAA-MM-DD": {"Open", "High", "Low", "Close", "Volume"}} con las fechas
-    más antiguas primero. Precios en la moneda de cotización."""
+    """OHLCV price history (open, high, low, close and volume) of a stock.
+    Use it to see performance, returns over a period or highs/lows; for the current
+    price use get_price. Match period and interval (e.g. period="1y", interval="1wk").
+    Returns JSON {"YYYY-MM-DD": {"Open", "High", "Low", "Close", "Volume"}} with the oldest
+    dates first. Prices in the trading currency."""
     try:
         t = normalize(ticker)
         df = yf.Ticker(t).history(period=period, interval=interval)
         if df.empty:
-            return err(f"Sin datos para {t}")
+            return err(f"No data for {t}")
         df.index = df.index.strftime("%Y-%m-%d")
         return df[["Open", "High", "Low", "Close", "Volume"]].round(4).to_json(orient="index")
     except Exception as e:
@@ -106,13 +106,13 @@ def get_history(
 def get_company_info(
     ticker: Annotated[str, Field(description=TICKER_DESC)],
 ) -> str:
-    """Ficha descriptiva de la empresa: nombre, sector, industria, descripción del negocio,
-    capitalización, PER, rentabilidad por dividendo y rango de 52 semanas. Úsala para
-    "qué es / a qué se dedica esta empresa". Para análisis de valoración y márgenes usa
+    """Company profile: name, sector, industry, business description,
+    market cap, P/E, dividend yield and 52-week range. Use it for
+    "what is / what does this company do". For valuation and margin analysis use
     get_fundamental_info.
-    Devuelve JSON con: longName, sector, industry, marketCap, trailingPE, dividendYield
-    (fracción, 0.02 = 2 %), fiftyTwoWeekHigh, fiftyTwoWeekLow y longBusinessSummary
-    (texto en inglés). Los campos sin dato salen como null."""
+    Returns JSON with: longName, sector, industry, marketCap, trailingPE,
+    dividendYield (fraction, 0.02 = 2 %), fiftyTwoWeekHigh, fiftyTwoWeekLow and
+    longBusinessSummary. Missing fields are null."""
     try:
         t = normalize(ticker)
         info = yf.Ticker(t).info
@@ -124,7 +124,7 @@ def get_company_info(
 
 
 def _pick(info: dict, mapping: dict[str, str]) -> dict:
-    """Renombra claves de yfinance a etiquetas legibles (None si no hay dato)."""
+    """Renames yfinance keys to readable labels (None if there is no data)."""
     return {label: info.get(key) for label, key in mapping.items()}
 
 
@@ -136,31 +136,31 @@ def _date(ts) -> str | None:
 def get_fundamental_info(
     ticker: Annotated[str, Field(description=TICKER_DESC)],
 ) -> str:
-    """Valoración y destacados financieros actuales (últimos 12 meses): medidas de
-    valoración (capitalización, valor de empresa, P/E, P/E anticipado, precio/ventas,
-    VE/ingresos, VE/EBITDA, PEG, precio/valor contable) y destacados (márgenes, ROA, ROE,
-    ingresos, EBITDA, beneficio neto, BPA, caja, deuda, flujo de caja).
-    Úsala para saber si una acción está cara o barata y cómo de rentable es. Es una foto
-    actual: para varios años o trimestres usa get_cash_flow y get_general_balance.
-    Devuelve JSON con "valuation_measures" y "financial_highlights" (agrupado por
+    """Current valuation and financial highlights (trailing 12 months): valuation
+    measures (market cap, enterprise value, P/E, forward P/E, price/sales,
+    EV/revenue, EV/EBITDA, PEG, price/book) and highlights (margins, ROA, ROE,
+    revenue, EBITDA, net income, EPS, cash, debt, cash flow).
+    Use it to judge whether a stock is expensive or cheap and how profitable it is. It is a
+    current snapshot: for several years or quarters use get_cash_flow and get_general_balance.
+    Returns JSON with "valuation_measures" and "financial_highlights" (grouped into
     profitability, management_effectiveness, income_statement, balance_sheet, cash_flow).
-    Importes en UNIDADES de moneda (no en miles); ratios en veces; márgenes, rentabilidades
-    y crecimientos como fracción (0.25 = 25 %). Campos sin dato = null.
-    AVISO: los datos vienen de la librería yfinance (campos de Ticker.info), no de la web.
-    Los ratios (P/E, P/E anticipado, PEG, precio/ventas, precio/valor contable, VE/EBITDA)
-    pueden diferir de los que muestra la pestaña Estadísticas de la web de Yahoo (de ~1 % a
-    ~12 %), porque la web usa otros denominadores (BPA normalizado, otro trimestre, etc.).
-    Aquí cada ratio es coherente con los importes del propio resultado. Si el usuario compara
-    con la web, avísale de esta posible diferencia."""
+    Amounts in currency UNITS (not thousands); ratios as multiples; margins, returns
+    and growth as fractions (0.25 = 25 %). Missing fields = null.
+    WARNING: the data comes from the yfinance library (Ticker.info fields), not the website.
+    Ratios (P/E, forward P/E, PEG, price/sales, price/book, EV/EBITDA)
+    may differ from those on Yahoo's Statistics tab (by ~1 % to
+    ~12 %), because the website uses other denominators (normalized EPS, a different quarter, etc.).
+    Here each ratio is consistent with the amounts in the same result. If the user compares
+    with the website, warn them about this possible difference."""
     try:
         t = normalize(ticker)
 
         def fetch():
             info = yf.Ticker(t).info
             if not info or "quoteType" not in info:
-                return err(f"Sin datos para {t}")
-            # PEG (5 años esperado) que muestra la web de Yahoo = pegRatio. trailingPegRatio
-            # viene de una serie con retraso (fecha de cierre anterior) y desfasa el valor.
+                return err(f"No data for {t}")
+            # The PEG (5-year expected) shown on Yahoo's website = pegRatio. trailingPegRatio
+            # comes from a lagged series (previous close date) and is out of date.
             info["_peg"] = info.get("pegRatio") if info.get("pegRatio") is not None else info.get("trailingPegRatio")
             return json.dumps({
                 "ticker": t,
@@ -222,7 +222,7 @@ def get_fundamental_info(
         return err(f"{ticker}: {e}")
 
 
-# Filas del resumen del estado de flujos de caja (las que Yahoo muestra sin expandir).
+# Summary rows of the cash flow statement (the ones Yahoo shows without expanding).
 CASHFLOW_SUMMARY = [
     "OperatingCashFlow", "InvestingCashFlow", "FinancingCashFlow", "EndCashPosition",
     "IncomeTaxPaidSupplementalData", "InterestPaidSupplementalData", "CapitalExpenditure",
@@ -237,27 +237,27 @@ def get_cash_flow(
     ticker: Annotated[str, Field(description=TICKER_DESC)],
     frequency: Annotated[
         Literal["annual", "quarterly", "ttm"],
-        Field(description="annual = ejercicios, quarterly = trimestres, ttm = últimos 12 meses"),
+        Field(description="annual = fiscal years, quarterly = quarters, ttm = trailing 12 months"),
     ] = "annual",
     detail: Annotated[
         Literal["summary", "full"],
-        Field(description="summary = filas principales; full = todo el desglose (unas 60 filas)"),
+        Field(description="summary = main rows; full = full breakdown (about 60 rows)"),
     ] = "summary",
 ) -> str:
-    """Estado de flujos de caja de una empresa (pestaña Flujo de caja de Yahoo Finance):
-    flujo operativo, de inversión y de financiación, capex, recompra de acciones,
-    emisión/amortización de deuda, flujo de caja libre, etc. Úsala para analizar cuánta
-    caja genera la empresa y en qué la gasta, y su evolución en varios periodos. Para la
-    situación de activos y deuda usa get_general_balance.
-    Devuelve JSON {"ticker", "currency", "frequency", "cash_flow": {fila: {fecha_de_cierre:
-    importe}}} con las fechas más recientes primero. Las filas usan los nombres de Yahoo en
-    inglés (OperatingCashFlow, CapitalExpenditure, FreeCashFlow...). Importes en UNIDADES de
-    la moneda "currency" (no en miles: 2.098.177.000 = 2.098 millones). Con frequency="ttm"
-    solo hay una fecha. Valores sin dato = null.
-    AVISO: los datos anuales coinciden con la web de Yahoo, pero el TTM puede ser más reciente
-    que el que muestra la web (distintos importes de flujo operativo, capex, recompras) y
-    FreeCashFlow aquí es flujo operativo menos capex, no el "flujo de caja libre para la
-    empresa" de la web."""
+    """Cash flow statement of a company (Yahoo Finance Cash Flow tab):
+    operating, investing and financing cash flow, capex, share buybacks,
+    debt issuance/repayment, free cash flow, etc. Use it to analyze how much
+    cash the company generates and what it spends it on, and how this evolves over several periods. For
+    assets and debt use get_general_balance.
+    Returns JSON {"ticker", "currency", "frequency", "cash_flow": {row: {period_end_date:
+    amount}}} with the most recent dates first. Rows use Yahoo's English names
+    (OperatingCashFlow, CapitalExpenditure, FreeCashFlow...). Amounts in UNITS of
+    the "currency" currency (not thousands: 2,098,177,000 = 2,098 million). With frequency="ttm"
+    there is only one date. Missing values = null.
+    WARNING: annual data matches Yahoo's website, but the TTM may be more recent
+    than the one the website shows (different operating cash flow, capex and buyback amounts), and
+    FreeCashFlow here is operating cash flow minus capex, not the website's "free cash flow to the
+    firm"."""
     try:
         t = normalize(ticker)
 
@@ -265,7 +265,7 @@ def get_cash_flow(
             tk = yf.Ticker(t)
             df = tk.get_cashflow(freq=CASHFLOW_FREQ[frequency])
             if df is None or df.empty:
-                return err(f"Sin datos de flujo de caja para {t}")
+                return err(f"No cash flow data for {t}")
             df = df.sort_index(axis=1, ascending=False)
             if detail == "summary":
                 df = df.loc[[r for r in CASHFLOW_SUMMARY if r in df.index]]
@@ -286,7 +286,7 @@ def get_cash_flow(
         return err(f"{ticker}: {e}")
 
 
-# Filas del resumen del balance (las que Yahoo muestra sin expandir).
+# Summary rows of the balance sheet (the ones Yahoo shows without expanding).
 BALANCE_SUMMARY = [
     "TotalAssets", "TotalLiabilitiesNetMinorityInterest", "TotalEquityGrossMinorityInterest",
     "TotalCapitalization", "CommonStockEquity", "CapitalLeaseObligations",
@@ -300,26 +300,26 @@ def get_general_balance(
     ticker: Annotated[str, Field(description=TICKER_DESC)],
     frequency: Annotated[
         Literal["annual", "quarterly"],
-        Field(description="annual = cierres de ejercicio, quarterly = cierres trimestrales"),
+        Field(description="annual = fiscal year ends, quarterly = quarter ends"),
     ] = "annual",
     detail: Annotated[
         Literal["summary", "full"],
-        Field(description="summary = filas principales; full = todo el desglose (activos, pasivos, patrimonio)"),
+        Field(description="summary = main rows; full = full breakdown (assets, liabilities, equity)"),
     ] = "summary",
 ) -> str:
-    """Balance general de una empresa (pestaña Balance de Yahoo Finance): activos totales,
-    pasivos totales, patrimonio, capitalización total, capital circulante, deuda total,
-    deuda neta (solo si la empresa la informa), acciones emitidas, etc. Con detail="full"
-    incluye el desglose completo (caja, inventarios, inmovilizado, deuda corriente y no
-    corriente...). Úsala para evaluar solvencia, endeudamiento y estructura financiera.
-    Para la generación de caja usa get_cash_flow.
-    Devuelve JSON {"ticker", "currency", "frequency", "balance_sheet": {fila: {fecha_de_cierre:
-    importe}}} con las fechas más recientes primero. Filas con nombres de Yahoo en inglés
-    (TotalAssets, TotalDebt, WorkingCapital...). Importes en UNIDADES de la moneda "currency"
-    (no en miles). Es una foto a fecha de cierre; no existe versión ttm. Sin dato = null.
-    AVISO: la mayoría de filas coinciden con la web de Yahoo, pero InvestedCapital (aquí no
-    incluye arrendamientos) y NetDebt (puede salir null o con otro criterio) pueden diferir
-    de la web. Para la deuda neta calcula TotalDebt menos caja si necesitas un dato fiable."""
+    """Balance sheet of a company (Yahoo Finance Balance Sheet tab): total assets,
+    total liabilities, equity, total capitalization, working capital, total debt,
+    net debt (only if the company reports it), shares issued, etc. With detail="full"
+    it includes the full breakdown (cash, inventories, fixed assets, current and
+    non-current debt...). Use it to assess solvency, leverage and financial structure.
+    For cash generation use get_cash_flow.
+    Returns JSON {"ticker", "currency", "frequency", "balance_sheet": {row: {period_end_date:
+    amount}}} with the most recent dates first. Rows use Yahoo's English names
+    (TotalAssets, TotalDebt, WorkingCapital...). Amounts in UNITS of the "currency" currency
+    (not thousands). It is a snapshot at the period end date; there is no ttm version. Missing = null.
+    WARNING: most rows match Yahoo's website, but InvestedCapital (here it doesn't
+    include leases) and NetDebt (may be null or use a different criterion) may differ
+    from the website. For net debt, compute TotalDebt minus cash if you need a reliable figure."""
     try:
         t = normalize(ticker)
 
@@ -327,7 +327,7 @@ def get_general_balance(
             tk = yf.Ticker(t)
             df = tk.get_balance_sheet(freq="yearly" if frequency == "annual" else "quarterly")
             if df is None or df.empty:
-                return err(f"Sin datos de balance para {t}")
+                return err(f"No balance sheet data for {t}")
             df = df.sort_index(axis=1, ascending=False)
             if detail == "summary":
                 df = df.loc[[r for r in BALANCE_SUMMARY if r in df.index]]
@@ -355,7 +355,7 @@ PERIOD_LABELS = {
 
 
 def _table(df) -> dict:
-    """DataFrame de yfinance -> {fila: {columna: valor}} con NaN como None."""
+    """yfinance DataFrame -> {row: {column: value}} with NaN as None."""
     out = {}
     for idx, row in df.iterrows():
         key = PERIOD_LABELS.get(idx, str(idx)[:10])
@@ -382,25 +382,25 @@ def get_analysis(
     section: Annotated[
         Literal["all", "earnings_estimate", "revenue_estimate", "earnings_history",
                 "eps_trend", "eps_revisions", "growth_estimates", "price_targets"],
-        Field(description="Qué parte devolver; all = todas"),
+        Field(description="Which part to return; all = every section"),
     ] = "all",
 ) -> str:
-    """Estimaciones y opiniones de analistas sobre el futuro de la empresa (pestaña Análisis
-    de Yahoo Finance). Úsala para expectativas de beneficios e ingresos, sorpresas de
-    resultados y precio objetivo; para datos ya publicados usa get_fundamental_info,
-    get_cash_flow o get_general_balance. Con section="all" devuelve todo; usa una sección
-    concreta para respuestas más cortas. Secciones:
-    - earnings_estimate: BPA estimado (medio, mínimo, máximo, nº de analistas, BPA hace un año, crecimiento)
-    - revenue_estimate: ingresos estimados (mismas columnas)
-    - earnings_history: BPA real vs. estimado de los últimos 4 trimestres y sorpresa (surprisePercent, fracción)
-    - eps_trend: evolución de la estimación de BPA (actual, hace 7/30/60/90 días)
-    - eps_revisions: nº de revisiones al alza y a la baja (7 y 30 días)
-    - growth_estimates: crecimiento estimado de la acción vs. su índice
-    - price_targets: precio objetivo por acción (current = precio actual, high, low, mean,
-      median), en la moneda de cotización; no es un porcentaje
-    Los periodos son current_quarter, next_quarter, current_year, next_year y long_term_growth.
-    Devuelve JSON {"ticker", <sección>: {periodo: {campo: valor}}}. Importes en UNIDADES de
-    moneda; crecimientos y sorpresas como fracción (0.17 = 17 %). Sin dato = null."""
+    """Analyst estimates and opinions about the company's future (Yahoo Finance Analysis
+    tab). Use it for earnings and revenue expectations, earnings surprises and price
+    targets; for already published data use get_fundamental_info,
+    get_cash_flow or get_general_balance. With section="all" it returns everything; use a specific
+    section for shorter answers. Sections:
+    - earnings_estimate: estimated EPS (average, low, high, number of analysts, year-ago EPS, growth)
+    - revenue_estimate: estimated revenue (same columns)
+    - earnings_history: actual vs. estimated EPS for the last 4 quarters and surprise (surprisePercent, fraction)
+    - eps_trend: how the EPS estimate has changed (current, 7/30/60/90 days ago)
+    - eps_revisions: number of upward and downward revisions (7 and 30 days)
+    - growth_estimates: estimated growth of the stock vs. its index
+    - price_targets: per-share price target (current = current price, high, low, mean,
+      median), in the trading currency; it is not a percentage
+    The periods are current_quarter, next_quarter, current_year, next_year and long_term_growth.
+    Returns JSON {"ticker", <section>: {period: {field: value}}}. Amounts in currency
+    UNITS; growth and surprises as fractions (0.17 = 17 %). Missing = null."""
     try:
         t = normalize(ticker)
 
@@ -416,10 +416,10 @@ def get_analysis(
                     else:
                         df = getattr(tk, ANALYSIS_SECTIONS[name])
                         result[name] = _table(df) if df is not None and not df.empty else None
-                except Exception as e:  # una sección que falle no tumba el resto
+                except Exception as e:  # one failing section doesn't bring down the rest
                     result[name] = {"error": str(e)}
             if all(v is None or (isinstance(v, dict) and not v) for k, v in result.items() if k != "ticker"):
-                return err(f"Sin datos de análisis para {t}")
+                return err(f"No analysis data for {t}")
             return json.dumps(result)
 
         return cached(f"an:{t}:{section}", fetch)
@@ -428,6 +428,6 @@ def get_analysis(
 
 
 if __name__ == "__main__":
-    # stdio: el cliente (Claude) lanza el proceso y habla por stdin/stdout.
-    # IMPORTANTE: nunca uses print() aquí; ensucia el protocolo. Usa stderr.
+    # stdio: the client (Claude) launches the process and talks over stdin/stdout.
+    # IMPORTANT: never use print() here; it corrupts the protocol. Use stderr.
     mcp.run(transport="stdio")
