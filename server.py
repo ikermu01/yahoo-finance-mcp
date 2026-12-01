@@ -427,6 +427,72 @@ def get_analysis(
         return err(f"{ticker}: {e}")
 
 
+def _news_item(n: dict) -> dict:
+    """One news item in a common shape. Ticker news nests everything under "content";
+    search news is flat (title, publisher, link, providerPublishTime, relatedTickers)."""
+    c = n.get("content")
+    if isinstance(c, dict):
+        url = (c.get("canonicalUrl") or {}).get("url") or (c.get("clickThroughUrl") or {}).get("url")
+        return {
+            "title": c.get("title"),
+            "summary": c.get("summary") or c.get("description"),
+            "date": (c.get("pubDate") or c.get("displayTime") or "")[:16].replace("T", " "),
+            "source": (c.get("provider") or {}).get("displayName"),
+            "url": url,
+        }
+    ts = n.get("providerPublishTime")
+    return {
+        "title": n.get("title"),
+        "date": time.strftime("%Y-%m-%d %H:%M", time.gmtime(ts)) if ts else None,
+        "source": n.get("publisher"),
+        "url": n.get("link"),
+        "tickers": n.get("relatedTickers"),
+    }
+
+
+@mcp.tool()
+def get_news(
+    ticker: Annotated[str | None, Field(description=TICKER_DESC + ". Leave empty to search by topic.")] = None,
+    query: Annotated[str | None, Field(
+        description="Topic to search when there's no ticker: sector, theme, country, commodity... "
+                    "Write it in ENGLISH (e.g. 'semiconductors', 'European banks', 'oil prices'); "
+                    "Spanish queries usually return nothing.")] = None,
+    limit: Annotated[int, Field(description="Max number of news items (1-20)", ge=1, le=20)] = 10,
+) -> str:
+    """Latest news from Yahoo Finance, newest first: for a stock/ETF/index (ticker) or for a
+    topic such as a sector or theme (query, in English). For a sector you can also pass a
+    sector ETF as ticker (XLK tech, XLF financials, XLE energy, SOXX semiconductors...).
+    Funds usually have no news of their own: get the fund's top holdings (e.g. with finect)
+    and ask for the news of the main ones.
+    Returns JSON: {"ticker"|"query", "news": [{"title", "summary"?, "date" (UTC), "source",
+    "url", "tickers"?}]}. Cite source and date; headlines are in English."""
+    try:
+        if not ticker and not (query and query.strip()):
+            return err("Give a ticker or a query")
+        if ticker:
+            t = normalize(ticker)
+
+            def fetch():
+                items = [_news_item(n) for n in (yf.Ticker(t).news or [])[:limit]]
+                if not items:
+                    return err(f"No news for {t}")
+                return json.dumps({"ticker": t, "news": items})
+
+            return cached(f"news:{t}:{limit}", fetch)
+        q = query.strip()[:100]
+
+        def fetch_q():
+            items = [_news_item(n) for n in yf.Search(q, news_count=limit, max_results=1).news]
+            items.sort(key=lambda i: i.get("date") or "", reverse=True)  # search isn't date-ordered
+            if not items:
+                return err(f"No news for '{q}' (try English keywords or a sector ETF ticker)")
+            return json.dumps({"query": q, "news": items})
+
+        return cached(f"newsq:{q.lower()}:{limit}", fetch_q)
+    except Exception as e:
+        return err(f"{ticker or query}: {e}")
+
+
 if __name__ == "__main__":
     # stdio: the client (Claude) launches the process and talks over stdin/stdout.
     # IMPORTANT: never use print() here; it corrupts the protocol. Use stderr.
